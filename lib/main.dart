@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'data/book_database.dart';
-import 'models/open_library_book.dart';
+import 'services/google_books_service.dart';
 import 'screens/book_search_screen.dart';
 import 'widgets/book_cover.dart';
 
@@ -102,7 +102,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> _searchBooks() async {
-    final selected = await Navigator.of(context).push<OpenLibraryBook>(
+    final selected = await Navigator.of(context).push<GoogleBooksBook>(
       MaterialPageRoute(builder: (_) => const BookSearchScreen()),
     );
 
@@ -213,7 +213,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
                     return Card(
                       child: ListTile(
-                        leading: BookCover(coverId: book['cover_id'] as int?),
+                        leading: BookCover(
+                          coverId: book['cover_id'] as int?,
+                          coverUrl: book['cover_url'] as String?,
+                        ),
                         title: Text(book['title'] as String),
                         subtitle: Text(
                           [
@@ -352,7 +355,7 @@ class BookEditScreen extends StatefulWidget {
     : assert(book == null || initialBook == null);
 
   final Map<String, Object?>? book;
-  final OpenLibraryBook? initialBook;
+  final GoogleBooksBook? initialBook;
 
   @override
   State<BookEditScreen> createState() => _BookEditScreenState();
@@ -370,6 +373,8 @@ class _BookEditScreenState extends State<BookEditScreen> {
   DateTime? _finishedAt;
   late final String? _openLibraryKey;
   late final int? _coverId;
+  late final String? _googleBooksId;
+  late final String? _coverUrl;
 
   bool _saving = false;
 
@@ -398,9 +403,15 @@ class _BookEditScreenState extends State<BookEditScreen> {
 
     _finishedAt = date == null ? null : DateTime.tryParse(date);
 
-    _openLibraryKey = book?['open_library_key'] as String? ?? initialBook?.key;
+    // для старых записей
+    _openLibraryKey = book?['open_library_key'] as String?;
 
-    _coverId = book?['cover_id'] as int? ?? initialBook?.coverId;
+    _coverId = book?['cover_id'] as int?;
+
+    // для новых
+    _googleBooksId = book?['google_books_id'] as String? ?? initialBook?.id;
+
+    _coverUrl = book?['cover_url'] as String? ?? initialBook?.coverUrl;
   }
 
   @override
@@ -468,6 +479,8 @@ class _BookEditScreenState extends State<BookEditScreen> {
         finishedAt: _finishedAt,
         openLibraryKey: _openLibraryKey,
         coverId: _coverId,
+        googleBooksId: _googleBooksId,
+        coverUrl: _coverUrl,
       );
 
       if (!mounted) return;
@@ -509,12 +522,13 @@ class _BookEditScreenState extends State<BookEditScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (_coverId != null)
+                  if (_coverId != null || _coverUrl != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 20),
                       child: Center(
                         child: BookCover(
                           coverId: _coverId,
+                          coverUrl: _coverUrl,
                           width: 80,
                           height: 120,
                         ),

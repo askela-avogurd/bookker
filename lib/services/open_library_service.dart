@@ -15,7 +15,9 @@ class OpenLibraryException implements Exception {
 }
 
 class OpenLibraryService {
-  OpenLibraryService({http.Client? client}) : _client = client ?? http.Client(), _ownsClient = client == null;
+  OpenLibraryService({http.Client? client})
+    : _client = client ?? http.Client(),
+      _ownsClient = client == null;
 
   final http.Client _client;
   final bool _ownsClient;

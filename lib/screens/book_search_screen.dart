@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../models/open_library_book.dart';
-import '../services/open_library_service.dart';
+import '../services/google_books_service.dart';
 import '../widgets/book_cover.dart';
 
 class BookSearchScreen extends StatefulWidget {
@@ -13,9 +12,9 @@ class BookSearchScreen extends StatefulWidget {
 
 class _BookSearchScreenState extends State<BookSearchScreen> {
   final _queryController = TextEditingController();
-  final _service = OpenLibraryService();
+  final _service = GoogleBooksService();
 
-  List<OpenLibraryBook> _books = [];
+  List<GoogleBooksBook> _books = [];
 
   bool _loading = false;
   bool _searched = false;
@@ -57,7 +56,7 @@ class _BookSearchScreenState extends State<BookSearchScreen> {
       setState(() {
         _books = books;
       });
-    } on OpenLibraryException catch (error) {
+    } on GoogleBooksException catch (error) {
       if (!mounted) return;
 
       setState(() {
@@ -140,20 +139,19 @@ class _BookSearchScreenState extends State<BookSearchScreen> {
         return Card(
           child: ListTile(
             contentPadding: const EdgeInsets.all(12),
-            leading: BookCover(coverId: book.coverId),
+            leading: BookCover(coverUrl: book.coverUrl),
             title: Text(book.title),
             subtitle: Text(
               [
                 book.author.isEmpty ? 'Автор не указан' : book.author,
-                if (book.firstPublishYear != null)
-                  'Год публикации по данным каталога: '
-                      '${book.firstPublishYear}',
+                if (book.publishedDate != null)
+                  'Дата публикации: ${book.publishedDate}',
               ].join('\n'),
             ),
             isThreeLine: true,
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
-              Navigator.of(context).pop<OpenLibraryBook>(book);
+              Navigator.of(context).pop<GoogleBooksBook>(book);
             },
           ),
         );

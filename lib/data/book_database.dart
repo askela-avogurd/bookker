@@ -36,7 +36,7 @@ class BookDatabase {
 
       return await openDatabase(
         p.join(directory, 'bookker.db'),
-        version: 2,
+        version: 3,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE books (
@@ -52,7 +52,9 @@ class BookDatabase {
               comment TEXT NOT NULL DEFAULT '',
               finished_at TEXT,
               open_library_key TEXT,
-              cover_id INTEGER
+              cover_id INTEGER,
+              google_books_id TEXT,
+              cover_url TEXT
             )
           ''');
 
@@ -71,6 +73,17 @@ class BookDatabase {
             await db.execute(
               'ALTER TABLE books '
               'ADD COLUMN cover_id INTEGER',
+            );
+          }
+          if (oldVersion < 3) {
+            await db.execute(
+              'ALTER TABLE books '
+              'ADD COLUMN google_books_id TEXT',
+            );
+
+            await db.execute(
+              'ALTER TABLE books '
+              'ADD COLUMN cover_url TEXT',
             );
           }
         },
@@ -102,6 +115,8 @@ class BookDatabase {
     required DateTime? finishedAt,
     String? openLibraryKey,
     int? coverId,
+    String? googleBooksId,
+    String? coverUrl,
   }) async {
     final cleanTitle = title.trim();
 
@@ -130,6 +145,8 @@ class BookDatabase {
           : null,
       'open_library_key': openLibraryKey,
       'cover_id': coverId,
+      'google_books_id': googleBooksId,
+      'cover_url': coverUrl,
     };
 
     if (id == null) {
