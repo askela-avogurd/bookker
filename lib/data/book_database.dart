@@ -36,7 +36,7 @@ class BookDatabase {
 
       return await openDatabase(
         p.join(directory, 'bookker.db'),
-        version: 1,
+        version: 2,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE books (
@@ -50,7 +50,9 @@ class BookDatabase {
                 CHECK(rating IS NULL OR
                   (rating >= 0 AND rating <= 5)),
               comment TEXT NOT NULL DEFAULT '',
-              finished_at TEXT
+              finished_at TEXT,
+              open_library_key TEXT,
+              cover_id INTEGER
             )
           ''');
 
@@ -59,9 +61,21 @@ class BookDatabase {
             ON books(status, finished_at)
           ''');
         },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await db.execute(
+              'ALTER TABLE books '
+              'ADD COLUMN open_library_key TEXT',
+            );
+
+            await db.execute(
+              'ALTER TABLE books '
+              'ADD COLUMN cover_id INTEGER',
+            );
+          }
+        },
       );
     } catch (_) {
-      // Позволяем повторить открытие после ошибки.
       _opening = null;
       rethrow;
     }
@@ -86,6 +100,8 @@ class BookDatabase {
     required double? rating,
     required String comment,
     required DateTime? finishedAt,
+    String? openLibraryKey,
+    int? coverId,
   }) async {
     final cleanTitle = title.trim();
 
@@ -112,6 +128,8 @@ class BookDatabase {
       'finished_at': status == 'read' && finishedAt != null
           ? _dateString(finishedAt)
           : null,
+      'open_library_key': openLibraryKey,
+      'cover_id': coverId,
     };
 
     if (id == null) {

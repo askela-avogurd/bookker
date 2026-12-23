@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'data/book_database.dart';
+import 'models/open_library_book.dart';
+import 'screens/book_search_screen.dart';
+import 'widgets/book_cover.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -90,6 +93,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final changed = await Navigator.of(
       context,
     ).push<bool>(MaterialPageRoute(builder: (_) => BookEditScreen(book: book)));
+
+    if (!mounted) return;
+
+    if (changed == true) {
+      await _load();
+    }
+  }
+
+  Future<void> _searchBooks() async {
+    final selected = await Navigator.of(context).push<OpenLibraryBook>(
+      MaterialPageRoute(builder: (_) => const BookSearchScreen()),
+    );
+
+    if (!mounted || selected == null) return;
+
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => BookEditScreen(initialBook: selected)),
+    );
 
     if (!mounted) return;
 
@@ -192,7 +213,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
                     return Card(
                       child: ListTile(
-                        leading: const Icon(Icons.menu_book, size: 32),
+                        leading: BookCover(coverId: book['cover_id'] as int?),
                         title: Text(book['title'] as String),
                         subtitle: Text(
                           [
@@ -285,6 +306,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
       appBar: AppBar(
         title: Text(_tab == 0 ? 'Моя библиотека' : 'Статистика'),
         actions: [
+          if (_tab == 0)
+            IconButton(
+              tooltip: 'Найти книгу',
+              onPressed: _loading ? null : _searchBooks,
+              icon: const Icon(Icons.search),
+            ),
           IconButton(
             tooltip: 'Обновить',
             onPressed: _loading ? null : _load,
@@ -321,9 +348,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
 }
 
 class BookEditScreen extends StatefulWidget {
-  const BookEditScreen({super.key, this.book});
+  const BookEditScreen({super.key, this.book, this.initialBook})
+    : assert(book == null || initialBook == null);
 
   final Map<String, Object?>? book;
+  final OpenLibraryBook? initialBook;
 
   @override
   State<BookEditScreen> createState() => _BookEditScreenState();
@@ -339,6 +368,8 @@ class _BookEditScreenState extends State<BookEditScreen> {
 
   late String _status;
   DateTime? _finishedAt;
+  late final String? _openLibraryKey;
+  late final int? _coverId;
 
   bool _saving = false;
 
@@ -347,16 +378,29 @@ class _BookEditScreenState extends State<BookEditScreen> {
     super.initState();
 
     final book = widget.book;
+    final initialBook = widget.initialBook;
 
-    _title = TextEditingController(text: book?['title'] as String? ?? '');
-    _author = TextEditingController(text: book?['author'] as String? ?? '');
+    _title = TextEditingController(
+      text: book?['title'] as String? ?? initialBook?.title ?? '',
+    );
+
+    _author = TextEditingController(
+      text: book?['author'] as String? ?? initialBook?.author ?? '',
+    );
+
     _rating = TextEditingController(text: book?['rating']?.toString() ?? '');
+
     _comment = TextEditingController(text: book?['comment'] as String? ?? '');
 
     _status = book?['status'] as String? ?? 'want';
 
     final date = book?['finished_at'] as String?;
+
     _finishedAt = date == null ? null : DateTime.tryParse(date);
+
+    _openLibraryKey = book?['open_library_key'] as String? ?? initialBook?.key;
+
+    _coverId = book?['cover_id'] as int? ?? initialBook?.coverId;
   }
 
   @override
@@ -422,6 +466,8 @@ class _BookEditScreenState extends State<BookEditScreen> {
         rating: _rating.text.trim().isEmpty ? null : _parseRating(_rating.text),
         comment: _comment.text,
         finishedAt: _finishedAt,
+        openLibraryKey: _openLibraryKey,
+        coverId: _coverId,
       );
 
       if (!mounted) return;
@@ -463,6 +509,17 @@ class _BookEditScreenState extends State<BookEditScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  if (_coverId != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 20),
+                      child: Center(
+                        child: BookCover(
+                          coverId: _coverId,
+                          width: 80,
+                          height: 120,
+                        ),
+                      ),
+                    ),
                   TextFormField(
                     controller: _title,
                     decoration: const InputDecoration(
