@@ -1,0 +1,613 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'data/book_database.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const MyApp());
+}
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Bookker',
+      locale: const Locale('ru'),
+      supportedLocales: const [Locale('ru')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        useMaterial3: true,
+      ),
+      home: const LibraryScreen(),
+    );
+  }
+}
+
+class LibraryScreen extends StatefulWidget {
+  const LibraryScreen({super.key});
+
+  @override
+  State<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends State<LibraryScreen> {
+  final _db = BookDatabase.instance;
+
+  List<Map<String, Object?>> _books = [];
+  LibraryStats? _stats;
+
+  String? _filter;
+  String? _error;
+
+  bool _loading = true;
+  int _tab = 0;
+
+  // Не даём запоздавшему запросу заменить более свежий.
+  int _loadVersion = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final version = ++_loadVersion;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final books = await _db.getBooks(status: _filter);
+      final stats = await _db.getStats(DateTime.now().year);
+
+      if (!mounted || version != _loadVersion) return;
+
+      setState(() {
+        _books = books;
+        _stats = stats;
+        _loading = false;
+      });
+    } catch (error, stack) {
+      debugPrint('Ошибка загрузки: $error\n$stack');
+
+      if (!mounted || version != _loadVersion) return;
+
+      setState(() {
+        _error = 'Не удалось открыть библиотеку.';
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _openEditor([Map<String, Object?>? book]) async {
+    final changed = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => BookEditScreen(book: book)));
+
+    if (!mounted) return;
+
+    if (changed == true) {
+      await _load();
+    }
+  }
+
+  Future<void> _deleteBook(Map<String, Object?> book) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить книгу?'),
+        content: Text('«${book['title']}» будет удалена из дневника.'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop(false);
+            },
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop(true);
+            },
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await _db.deleteBook(book['id'] as int);
+
+      if (!mounted) return;
+
+      await _load();
+    } catch (error, stack) {
+      debugPrint('Ошибка удаления: $error\n$stack');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось удалить книгу.')),
+      );
+    }
+  }
+
+  Widget _library() {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              ChoiceChip(
+                label: const Text('Все'),
+                selected: _filter == null,
+                onSelected: (_) {
+                  setState(() => _filter = null);
+                  _load();
+                },
+              ),
+              for (final entry in readingStatuses.entries)
+                ChoiceChip(
+                  label: Text(entry.value),
+                  selected: _filter == entry.key,
+                  onSelected: (_) {
+                    setState(() => _filter = entry.key);
+                    _load();
+                  },
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: _books.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Здесь пока нет книг.\n'
+                      'Добавь первую книгу кнопкой ниже.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 100),
+                  itemCount: _books.length,
+                  itemBuilder: (context, index) {
+                    final book = _books[index];
+                    final author = book['author'] as String;
+                    final rating = book['rating'] as num?;
+                    final status = book['status'] as String;
+
+                    return Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.menu_book, size: 32),
+                        title: Text(book['title'] as String),
+                        subtitle: Text(
+                          [
+                            if (author.isNotEmpty) author,
+                            readingStatuses[status] ?? status,
+                            if (rating != null) 'Оценка: $rating / 5',
+                          ].join('\n'),
+                        ),
+                        isThreeLine: true,
+                        onTap: () => _openEditor(book),
+                        trailing: IconButton(
+                          tooltip: 'Удалить книгу',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => _deleteBook(book),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _statistics() {
+    final stats = _stats;
+    if (stats == null) return const SizedBox.shrink();
+
+    Widget tile(String title, String value, IconData icon) {
+      return Card(
+        child: ListTile(
+          leading: Icon(icon),
+          title: Text(title),
+          trailing: Text(value, style: Theme.of(context).textTheme.titleLarge),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        tile('Всего прочитано', '${stats.totalRead}', Icons.done_all),
+        tile(
+          'Прочитано в ${DateTime.now().year} году',
+          '${stats.readThisYear}',
+          Icons.calendar_today,
+        ),
+        tile(
+          'Средняя оценка',
+          stats.averageRating == null
+              ? 'Нет оценок'
+              : stats.averageRating!.toStringAsFixed(2),
+          Icons.star_outline,
+        ),
+        const Padding(
+          padding: EdgeInsets.all(12),
+          child: Text(
+            'Статистика учитывает книги со статусом '
+            '«Прочитано». В показатель за год попадают '
+            'только книги с указанной датой завершения. '
+            'Средняя оценка считается без неоценённых книг.',
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget body;
+
+    if (_loading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (_error != null) {
+      body = Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_error!),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: _load, child: const Text('Повторить')),
+          ],
+        ),
+      );
+    } else {
+      body = _tab == 0 ? _library() : _statistics();
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_tab == 0 ? 'Моя библиотека' : 'Статистика'),
+        actions: [
+          IconButton(
+            tooltip: 'Обновить',
+            onPressed: _loading ? null : _load,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: SafeArea(child: body),
+      floatingActionButton: _tab == 0
+          ? FloatingActionButton.extended(
+              onPressed: _loading ? null : () => _openEditor(),
+              icon: const Icon(Icons.add),
+              label: const Text('Добавить книгу'),
+            )
+          : null,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (index) {
+          setState(() => _tab = index);
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.library_books_outlined),
+            label: 'Библиотека',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bar_chart),
+            label: 'Статистика',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class BookEditScreen extends StatefulWidget {
+  const BookEditScreen({super.key, this.book});
+
+  final Map<String, Object?>? book;
+
+  @override
+  State<BookEditScreen> createState() => _BookEditScreenState();
+}
+
+class _BookEditScreenState extends State<BookEditScreen> {
+  final _formKey = GlobalKey<FormState>();
+
+  late final TextEditingController _title;
+  late final TextEditingController _author;
+  late final TextEditingController _rating;
+  late final TextEditingController _comment;
+
+  late String _status;
+  DateTime? _finishedAt;
+
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final book = widget.book;
+
+    _title = TextEditingController(text: book?['title'] as String? ?? '');
+    _author = TextEditingController(text: book?['author'] as String? ?? '');
+    _rating = TextEditingController(text: book?['rating']?.toString() ?? '');
+    _comment = TextEditingController(text: book?['comment'] as String? ?? '');
+
+    _status = book?['status'] as String? ?? 'want';
+
+    final date = book?['finished_at'] as String?;
+    _finishedAt = date == null ? null : DateTime.tryParse(date);
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _author.dispose();
+    _rating.dispose();
+    _comment.dispose();
+    super.dispose();
+  }
+
+  double? _parseRating(String text) {
+    return double.tryParse(text.trim().replaceAll(',', '.'));
+  }
+
+  String _dateLabel(DateTime date) {
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+
+    return '$day.$month.${date.year}';
+  }
+
+  Future<void> _chooseDate() async {
+    final now = DateTime.now();
+    final first = DateTime(1800);
+    var initial = _finishedAt ?? now;
+
+    if (initial.isBefore(first)) initial = first;
+    if (initial.isAfter(now)) initial = now;
+
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: first,
+      lastDate: now,
+      helpText: 'Дата завершения чтения',
+      cancelText: 'Отмена',
+      confirmText: 'Выбрать',
+      fieldLabelText: 'Дата',
+      fieldHintText: 'Введите дату',
+      errorFormatText: 'Неверный формат даты',
+      errorInvalidText: 'Недопустимая дата',
+    );
+
+    if (!mounted || selected == null) return;
+
+    setState(() => _finishedAt = selected);
+  }
+
+  Future<void> _save() async {
+    if (_saving || !_formKey.currentState!.validate()) {
+      return;
+    }
+
+    setState(() => _saving = true);
+
+    try {
+      await BookDatabase.instance.saveBook(
+        id: widget.book?['id'] as int?,
+        title: _title.text,
+        author: _author.text,
+        status: _status,
+        rating: _rating.text.trim().isEmpty ? null : _parseRating(_rating.text),
+        comment: _comment.text,
+        finishedAt: _finishedAt,
+      );
+
+      if (!mounted) return;
+
+      Navigator.of(context).pop(true);
+    } catch (error, stack) {
+      debugPrint('Ошибка сохранения: $error\n$stack');
+
+      if (!mounted) return;
+
+      setState(() => _saving = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Не удалось сохранить книгу. '
+            'Подробности — в консоли разработки.',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_saving,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            widget.book == null ? 'Добавить книгу' : 'Редактировать книгу',
+          ),
+        ),
+        body: SafeArea(
+          child: AbsorbPointer(
+            absorbing: _saving,
+            child: Form(
+              key: _formKey,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  TextFormField(
+                    controller: _title,
+                    decoration: const InputDecoration(
+                      labelText: 'Название *',
+                      border: OutlineInputBorder(),
+                    ),
+                    textCapitalization: TextCapitalization.sentences,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Укажи название книги';
+                      }
+
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _author,
+                    decoration: const InputDecoration(
+                      labelText: 'Автор',
+                      border: OutlineInputBorder(),
+                    ),
+                    textCapitalization: TextCapitalization.words,
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    initialValue: _status,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Статус',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final entry in readingStatuses.entries)
+                        DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(entry.value),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+
+                      setState(() {
+                        final previous = _status;
+                        _status = value;
+
+                        if (value == 'read' &&
+                            previous != 'read' &&
+                            _finishedAt == null) {
+                          _finishedAt = DateTime.now();
+                        }
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _rating,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Оценка от 0 до 5',
+                      hintText: 'Например, 4,5',
+                      helperText: 'Можно оставить без оценки',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return null;
+                      }
+
+                      final rating = _parseRating(value);
+
+                      if (rating == null ||
+                          !rating.isFinite ||
+                          rating < 0 ||
+                          rating > 5) {
+                        return 'Введи число от 0 до 5';
+                      }
+
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _comment,
+                    minLines: 3,
+                    maxLines: 6,
+                    decoration: const InputDecoration(
+                      labelText: 'Комментарий',
+                      alignLabelWithHint: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (_status == 'read') ...[
+                    const SizedBox(height: 16),
+                    Card(
+                      child: ListTile(
+                        title: const Text('Дата завершения'),
+                        subtitle: Text(
+                          _finishedAt == null
+                              ? 'Не указана'
+                              : _dateLabel(_finishedAt!),
+                        ),
+                        onTap: _chooseDate,
+                        trailing: _finishedAt == null
+                            ? const Icon(Icons.calendar_today)
+                            : IconButton(
+                                tooltip: 'Убрать дату',
+                                onPressed: () {
+                                  setState(() {
+                                    _finishedAt = null;
+                                  });
+                                },
+                                icon: const Icon(Icons.clear),
+                              ),
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        'Если не помнишь дату, оставь её '
+                        'пустой. Книга не попадёт в '
+                        'статистику за конкретный год.',
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: _saving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_outlined),
+                    label: Text(_saving ? 'Сохранение…' : 'Сохранить'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
