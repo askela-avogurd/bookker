@@ -133,15 +133,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Future<void> _openEditor([Map<String, Object?>? book]) async {
-    final changed = await Navigator.of(
+    await Navigator.of(
       context,
     ).push<bool>(MaterialPageRoute(builder: (_) => BookEditScreen(book: book)));
 
     if (!mounted) return;
 
-    if (changed == true) {
-      await _load();
-    }
+    await _load();
   }
 
   void _toggleLibrarySearch() {
@@ -340,10 +338,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         SnackBar(
           content: Text(
             saveToDevice
-                ? 'Не удалось сохранить CSV. '
-                      'Подробности — в консоли разработки.'
-                : 'Не удалось подготовить или отправить CSV. '
-                      'Подробности — в консоли разработки.',
+                ? 'Не удалось сохранить CSV. Подробности — в консоли разработки.'
+                : 'Не удалось подготовить или отправить CSV. Подробности — в консоли разработки.',
           ),
         ),
       );
@@ -401,13 +397,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final hasQuery = _libraryQueryController.text.trim().isNotEmpty;
 
     final emptyMessage = hasQuery
-        ? 'Ничего не найдено.\n'
-              'Попробуй другое название или автора'
-              '${_filter == null ? '.' : ' либо выбери другой статус.'}'
+        ? 'Ничего не найдено.\nПопробуй другое название или автора${_filter == null ? '.' : ' либо выбери другой статус.'}'
         : _filter != null
         ? 'Книг с этим статусом пока нет.'
-        : 'Здесь пока нет книг.\n'
-              'Добавь первую книгу кнопкой ниже.';
+        : 'Здесь пока нет книг.\nДобавь первую книгу кнопкой ниже.';
 
     return Column(
       children: [
@@ -747,9 +740,29 @@ class _BookEditScreenState extends State<BookEditScreen> {
     setState(() => _catalogOpening = true);
 
     try {
+      final existingBooks = await BookDatabase.instance.getBooks();
+
+      if (!mounted) return;
+
       final selected = await Navigator.of(context).push<GoogleBooksBook>(
         MaterialPageRoute(
-          builder: (_) => BookSearchScreen(initialQuery: initialQuery),
+          builder: (_) => BookSearchScreen(
+            initialQuery: initialQuery,
+            existingBooks: existingBooks,
+            onOpenExisting: (book) async {
+              if (!mounted) {
+                throw StateError('Форма уже закрыта.');
+              }
+
+              await Navigator.of(context).push<bool>(
+                MaterialPageRoute(builder: (_) => BookEditScreen(book: book)),
+              );
+
+              // Обновляем отметки после редактирования записи,
+              // даже если пользователь вернулся без сохранения.
+              return BookDatabase.instance.getBooks();
+            },
+          ),
         ),
       );
 
@@ -759,11 +772,20 @@ class _BookEditScreenState extends State<BookEditScreen> {
         _title.text = selected.title;
         _author.text = selected.author;
         _googleBooksId = selected.id;
-
-        // Присваиваем и null, чтобы при выборе результата
-        // без обложки не оставалась картинка прошлого результата.
         _coverUrl = selected.coverUrl;
       });
+    } catch (error, stack) {
+      debugPrint('Ошибка открытия каталога: $error\n$stack');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Не удалось открыть каталог или прочитать библиотеку. Попробуй ещё раз.',
+          ),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _catalogOpening = false);
@@ -844,8 +866,7 @@ class _BookEditScreenState extends State<BookEditScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Не удалось сохранить книгу. '
-            'Подробности — в консоли разработки.',
+            'Не удалось сохранить книгу. Подробности — в консоли разработки.',
           ),
         ),
       );
@@ -1016,9 +1037,7 @@ class _BookEditScreenState extends State<BookEditScreen> {
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 12),
                       child: Text(
-                        'Если не помнишь дату, оставь её '
-                        'пустой. Книга не попадёт в '
-                        'статистику за конкретный год.',
+                        'Если не помнишь дату, оставь её пустой. Книга не попадёт в статистику за конкретный год.',
                       ),
                     ),
                   ],
