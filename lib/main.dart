@@ -1,9 +1,16 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data/book_database.dart';
 import 'services/google_books_service.dart';
 import 'screens/book_search_screen.dart';
 import 'widgets/book_cover.dart';
+
+import 'package:share_plus/share_plus.dart';
+
+import 'dart:typed_data';
+
+import 'services/library_csv_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -49,6 +56,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   String? _error;
 
   bool _loading = true;
+  bool _exporting = false;
   int _tab = 0;
 
   // Не даём запоздавшему запросу заменить более свежий.
@@ -137,6 +145,106 @@ class _LibraryScreenState extends State<LibraryScreen> {
         _libraryQueryController.clear();
       }
     });
+  }
+
+  Future<void> _exportLibrary({bool saveToDevice = false}) async {
+    if (_exporting || _loading) return;
+
+    FocusScope.of(context).unfocus();
+
+    // Используется только для системного меню отправки.
+    final renderObject = context.findRenderObject();
+
+    final Rect? shareOrigin =
+        renderObject is RenderBox &&
+            renderObject.hasSize &&
+            !renderObject.size.isEmpty
+        ? renderObject.localToGlobal(Offset.zero) & renderObject.size
+        : null;
+
+    setState(() => _exporting = true);
+
+    try {
+      // Всегда выгружаем всю библиотеку из базы:
+      // фильтр статуса и поисковый запрос не учитываем.
+      final books = await _db.getBooks();
+
+      if (!mounted) return;
+
+      if (books.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Библиотека пуста — экспортировать пока нечего.'),
+          ),
+        );
+        return;
+      }
+
+      final bytes = Uint8List.fromList(LibraryCsvService.encode(books));
+
+      final timestamp = DateTime.now()
+          .toIso8601String()
+          .replaceAll(':', '-')
+          .replaceAll('.', '-');
+
+      final fileName = 'bookker_library_$timestamp.csv';
+
+      if (saveToDevice) {
+        // На Android пакет сам записывает переданные bytes
+        // в документ, выбранный через системный диалог.
+        final savedLocation = await FilePicker.platform.saveFile(
+          dialogTitle: 'Сохранить библиотеку в CSV',
+          fileName: fileName,
+          type: FileType.custom,
+          allowedExtensions: ['csv'],
+          bytes: bytes,
+        );
+
+        if (!mounted) return;
+
+        // null означает отмену диалога.
+        // В этом случае сообщение об успехе не показываем.
+        if (savedLocation == null) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('CSV сохранён в выбранное место.')),
+        );
+      } else {
+        await SharePlus.instance.share(
+          ShareParams(
+            title: 'Библиотека Bookker',
+            files: [
+              XFile.fromData(bytes, mimeType: 'text/csv', name: fileName),
+            ],
+            fileNameOverrides: [fileName],
+            sharePositionOrigin: shareOrigin,
+          ),
+        );
+
+        // Для отправки сообщение «Файл сохранён» не показываем:
+        // пользователь мог закрыть меню без выбора приложения.
+      }
+    } catch (error, stack) {
+      debugPrint('Ошибка экспорта CSV: $error\n$stack');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            saveToDevice
+                ? 'Не удалось сохранить CSV. '
+                      'Подробности — в консоли разработки.'
+                : 'Не удалось подготовить или отправить CSV. '
+                      'Подробности — в консоли разработки.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _exporting = false);
+      }
+    }
   }
 
   Future<void> _deleteBook(Map<String, Object?> book) async {
@@ -377,6 +485,35 @@ class _LibraryScreenState extends State<LibraryScreen> {
             onPressed: _loading ? null : _load,
             icon: const Icon(Icons.refresh),
           ),
+          if (_tab == 0)
+            PopupMenuButton<String>(
+              tooltip: _exporting ? 'Экспорт CSV…' : 'Действия с библиотекой',
+              enabled: !_loading && !_exporting,
+              icon: _exporting
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.more_vert),
+              onSelected: (value) {
+                if (value == 'save_csv') {
+                  _exportLibrary(saveToDevice: true);
+                } else if (value == 'share_csv') {
+                  _exportLibrary();
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem<String>(
+                  value: 'save_csv',
+                  child: Text('Сохранить CSV на устройство'),
+                ),
+                PopupMenuItem<String>(
+                  value: 'share_csv',
+                  child: Text('Поделиться CSV'),
+                ),
+              ],
+            ),
         ],
       ),
       body: SafeArea(child: body),
