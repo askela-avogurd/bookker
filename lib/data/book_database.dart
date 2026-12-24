@@ -1,6 +1,8 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'dart:convert';
+
 const readingStatuses = <String, String>{
   'want': 'Хочу прочитать',
   'reading': 'Читаю сейчас',
@@ -163,6 +165,102 @@ class BookDatabase {
         throw StateError('Книга не найдена. Обнови библиотеку.');
       }
     }
+  }
+
+  static String normalizeBookText(String value) {
+    return value
+        .toLowerCase()
+        .replaceAll('ё', 'е')
+        .trim()
+        .replaceAll(RegExp(r'\s+'), ' ');
+  }
+
+  static String bookIdentityKey(String title, String author) {
+    return jsonEncode([normalizeBookText(title), normalizeBookText(author)]);
+  }
+
+  Future<int> importNewBooks(List<Map<String, Object?>> books) async {
+    if (books.isEmpty) return 0;
+
+    // Проверяем данные и копируем только разрешённые поля.
+    // Передать id или заменить существующую запись нельзя.
+    final prepared = <Map<String, Object?>>[];
+
+    for (final book in books) {
+      final title = (book['title'] as String).trim();
+      final author = (book['author'] as String).trim();
+      final status = book['status'] as String;
+      final rating = (book['rating'] as num?)?.toDouble();
+      final comment = (book['comment'] as String).trim();
+      final finishedAt = book['finished_at'] as String?;
+
+      if (title.isEmpty) {
+        throw ArgumentError('У книги не указано название.');
+      }
+
+      if (!readingStatuses.containsKey(status)) {
+        throw ArgumentError('Неизвестный статус книги.');
+      }
+
+      if (rating != null && (!rating.isFinite || rating < 0 || rating > 5)) {
+        throw ArgumentError('Недопустимая оценка.');
+      }
+
+      if (finishedAt != null) {
+        final date = DateTime.tryParse(finishedAt);
+
+        if (status != 'read' ||
+            date == null ||
+            date.year < 1 ||
+            _dateString(date) != finishedAt) {
+          throw ArgumentError('Недопустимая дата завершения.');
+        }
+      }
+
+      prepared.add({
+        'title': title,
+        'author': author,
+        'status': status,
+        'rating': rating,
+        'comment': comment,
+        'finished_at': finishedAt,
+      });
+    }
+
+    final db = await database;
+
+    // Вся операция — одна транзакция.
+    // При ошибке вставки новые записи откатываются целиком.
+    return db.transaction<int>((txn) async {
+      final existing = await txn.query('books', columns: ['title', 'author']);
+
+      final knownKeys = existing.map((book) {
+        return bookIdentityKey(
+          book['title'] as String,
+          book['author'] as String,
+        );
+      }).toSet();
+
+      var inserted = 0;
+
+      for (final book in prepared) {
+        final key = bookIdentityKey(
+          book['title'] as String,
+          book['author'] as String,
+        );
+
+        // Повторная проверка непосредственно перед записью:
+        // защищает и от повторов внутри выбранного CSV.
+        if (knownKeys.contains(key)) continue;
+
+        await txn.insert('books', book);
+
+        knownKeys.add(key);
+        inserted++;
+      }
+
+      return inserted;
+    });
   }
 
   Future<void> deleteBook(int id) async {

@@ -43,6 +43,7 @@ dependencies:
   share_plus: 11.0.0
   cross_file: 0.3.4+2
   file_picker: 10.3.0
+  html: ^0.15.8
 
 dev_dependencies:
   flutter_test:

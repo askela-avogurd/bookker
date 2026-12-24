@@ -12,6 +12,11 @@ import 'dart:typed_data';
 
 import 'services/library_csv_service.dart';
 
+import 'package:flutter/foundation.dart' show compute;
+
+import 'screens/storygraph_import_screen.dart';
+import 'services/storygraph_import_service.dart';
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const MyApp());
@@ -57,6 +62,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   bool _loading = true;
   bool _exporting = false;
+  bool _importing = false;
   int _tab = 0;
 
   // Не даём запоздавшему запросу заменить более свежий.
@@ -147,8 +153,97 @@ class _LibraryScreenState extends State<LibraryScreen> {
     });
   }
 
+  Future<void> _importStoryGraph() async {
+    if (_loading || _exporting || _importing) return;
+
+    FocusScope.of(context).unfocus();
+    setState(() => _importing = true);
+
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        dialogTitle: 'Выбрать CSV StoryGraph',
+        type: FileType.custom,
+        allowedExtensions: ['csv'],
+        allowMultiple: false,
+        withData: true,
+      );
+
+      if (!mounted || result == null) return;
+
+      final file = result.files.single;
+
+      if (file.size > StoryGraphImportService.maxFileBytes) {
+        throw const FormatException(
+          'Файл слишком большой. Ограничение импорта — 5 МБ.',
+        );
+      }
+
+      final bytes = file.bytes;
+
+      if (bytes == null) {
+        throw const FormatException(
+          'Не удалось получить содержимое файла. Попробуй выбрать CSV из папки «Загрузки».',
+        );
+      }
+
+      // Разбор CSV и HTML выполняется вне основного
+      // изолята, чтобы не задерживать интерфейс Android.
+      final rows = await compute(StoryGraphImportService.parse, bytes);
+
+      // Проверяем повторы по всей библиотеке,
+      // независимо от текущего фильтра и поиска.
+      final existingBooks = await _db.getBooks();
+
+      if (!mounted) return;
+
+      final inserted = await Navigator.of(context).push<int>(
+        MaterialPageRoute(
+          builder: (_) =>
+              StoryGraphImportScreen(rows: rows, existingBooks: existingBooks),
+        ),
+      );
+
+      if (!mounted || inserted == null) return;
+
+      await _load();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            inserted == 0
+                ? 'Новые книги не добавлены: выбранные записи уже есть в библиотеке.'
+                : 'Добавлено книг: $inserted. Точные повторы не добавлялись.',
+          ),
+        ),
+      );
+    } on FormatException catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (error, stack) {
+      debugPrint('Ошибка открытия импорта StoryGraph: $error\n$stack');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Не удалось открыть импорт StoryGraph. Подробности — в консоли разработки.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _importing = false);
+      }
+    }
+  }
+
   Future<void> _exportLibrary({bool saveToDevice = false}) async {
-    if (_exporting || _loading) return;
+    if (_exporting || _loading || _importing) return;
 
     FocusScope.of(context).unfocus();
 
@@ -477,19 +572,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
               tooltip: _librarySearchOpen
                   ? 'Закрыть поиск'
                   : 'Поиск в моей библиотеке',
-              onPressed: _toggleLibrarySearch,
+              onPressed: _importing ? null : _toggleLibrarySearch,
               icon: Icon(_librarySearchOpen ? Icons.close : Icons.search),
             ),
           IconButton(
             tooltip: 'Обновить',
-            onPressed: _loading ? null : _load,
+            onPressed: _loading || _importing ? null : _load,
             icon: const Icon(Icons.refresh),
           ),
           if (_tab == 0)
             PopupMenuButton<String>(
-              tooltip: _exporting ? 'Экспорт CSV…' : 'Действия с библиотекой',
-              enabled: !_loading && !_exporting,
-              icon: _exporting
+              tooltip: _importing
+                  ? 'Импорт StoryGraph…'
+                  : _exporting
+                  ? 'Экспорт CSV…'
+                  : 'Действия с библиотекой',
+              enabled: !_loading && !_exporting && !_importing,
+              icon: _exporting || _importing
                   ? const SizedBox(
                       width: 20,
                       height: 20,
@@ -497,13 +596,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     )
                   : const Icon(Icons.more_vert),
               onSelected: (value) {
-                if (value == 'save_csv') {
+                if (value == 'import_storygraph') {
+                  _importStoryGraph();
+                } else if (value == 'save_csv') {
                   _exportLibrary(saveToDevice: true);
                 } else if (value == 'share_csv') {
                   _exportLibrary();
                 }
               },
               itemBuilder: (_) => const [
+                PopupMenuItem<String>(
+                  value: 'import_storygraph',
+                  child: Text('Импорт из StoryGraph'),
+                ),
                 PopupMenuItem<String>(
                   value: 'save_csv',
                   child: Text('Сохранить CSV на устройство'),
@@ -516,10 +621,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
         ],
       ),
-      body: SafeArea(child: body),
+      body: SafeArea(
+        child: AbsorbPointer(absorbing: _importing, child: body),
+      ),
       floatingActionButton: _tab == 0
           ? FloatingActionButton.extended(
-              onPressed: _loading ? null : () => _openEditor(),
+              onPressed: _loading || _importing ? null : () => _openEditor(),
               icon: const Icon(Icons.add),
               label: const Text('Добавить книгу'),
             )
