@@ -182,8 +182,8 @@ class BookDatabase {
   Future<int> importNewBooks(List<Map<String, Object?>> books) async {
     if (books.isEmpty) return 0;
 
-    // Проверяем данные и копируем только разрешённые поля.
-    // Передать id или заменить существующую запись нельзя.
+    // Копируются только разрешенные слова.
+    // Передача id или замена существующей записи запрещена.
     final prepared = <Map<String, Object?>>[];
 
     for (final book in books) {
@@ -233,7 +233,6 @@ class BookDatabase {
 
     final db = await database;
 
-    // Вся операция — одна транзакция.
     // При ошибке вставки новые записи откатываются целиком.
     return db.transaction<int>((txn) async {
       final existing = await txn.query('books', columns: ['title', 'author']);
@@ -253,8 +252,7 @@ class BookDatabase {
           book['author'] as String,
         );
 
-        // Повторная проверка непосредственно перед записью:
-        // защищает и от повторов внутри выбранного CSV.
+        // Повторная проверка непосредственно перед записью защищает от повторов внутри выбранного CSV.
         if (knownKeys.contains(key)) continue;
 
         await txn.insert('books', book);
@@ -276,8 +274,7 @@ class BookDatabase {
   Future<LibraryStats> getStats(int year) async {
     final db = await database;
 
-    // Полуоткрытый интервал: от начала выбранного года
-    // включительно до начала следующего года.
+    // Интервал от начала выбранного года включительно до начала следующего года.
     final start = '$year-01-01';
     final end = '${year + 1}-01-01';
 

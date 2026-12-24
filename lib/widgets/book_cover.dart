@@ -28,8 +28,7 @@ class BookCover extends StatelessWidget {
     final id = coverId;
 
     if (id != null && id > 0) {
-      return 'https://covers.openlibrary.org/'
-          'b/id/$id-M.jpg?default=false';
+      return 'https://covers.openlibrary.org/b/id/$id-M.jpg?default=false';
     }
 
     return null;

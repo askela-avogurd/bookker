@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-
 import 'package:http/http.dart' as http;
-
 import '../models/open_library_book.dart';
 
 class OpenLibraryException implements Exception {
@@ -49,15 +47,13 @@ class OpenLibraryService {
 
       if (response.statusCode == 429) {
         throw const OpenLibraryException(
-          'Слишком много запросов. '
-          'Подожди немного и повтори поиск.',
+          'Слишком много запросов. Подожди немного и повтори поиск.',
         );
       }
 
       if (response.statusCode != 200) {
         throw const OpenLibraryException(
-          'Open Library временно недоступна. '
-          'Попробуй повторить поиск позже.',
+          'Open Library временно недоступна. Попробуй повторить поиск позже.',
         );
       }
 
@@ -88,18 +84,15 @@ class OpenLibraryService {
       return books;
     } on TimeoutException {
       throw const OpenLibraryException(
-        'Сервер не ответил вовремя. '
-        'Проверь интернет и повтори поиск.',
+        'Сервер не ответил вовремя. Проверь интернет и повтори поиск.',
       );
     } on http.ClientException {
       throw const OpenLibraryException(
-        'Не удалось подключиться к Open Library. '
-        'Проверь подключение к интернету.',
+        'Не удалось подключиться к Open Library. Проверь подключение к интернету.',
       );
     } on FormatException {
       throw const OpenLibraryException(
-        'Open Library вернула ответ '
-        'в неожиданном формате.',
+        'Open Library вернула ответ в неожиданном формате.',
       );
     }
   }

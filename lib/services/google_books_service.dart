@@ -114,9 +114,7 @@ class GoogleBooksService {
 
     if (_apiKey.trim().isEmpty) {
       throw const GoogleBooksException(
-        'Не задан ключ Google Books API. '
-        'Добавь GOOGLE_BOOKS_API_KEY '
-        'в параметры запуска приложения.',
+        'Не задан ключ Google Books API. Добавь GOOGLE_BOOKS_API_KEY в параметры запуска приложения.',
       );
     }
 
@@ -134,9 +132,7 @@ class GoogleBooksService {
 
       if (response.statusCode == 429) {
         throw const GoogleBooksException(
-          'Google Books ограничил запросы. '
-          'Возможно, исчерпана квота проекта. '
-          'Проверь лимиты в Google Cloud Console.',
+          'Google Books ограничил запросы. Возможно, исчерпана квота проекта. Проверь лимиты в Google Cloud Console.',
         );
       }
 
@@ -144,16 +140,13 @@ class GoogleBooksService {
           response.statusCode == 401 ||
           response.statusCode == 403) {
         throw const GoogleBooksException(
-          'Google Books отклонил запрос. '
-          'Проверь ключ, его ограничения, '
-          'включение Books API и квоты проекта.',
+          'Google Books отклонил запрос. Проверь ключ, его ограничения, включение Books API и квоты проекта.',
         );
       }
 
       if (response.statusCode != 200) {
         throw const GoogleBooksException(
-          'Google Books временно недоступен. '
-          'Попробуй повторить поиск позже.',
+          'Google Books временно недоступен. Попробуй повторить поиск позже.',
         );
       }
 
@@ -188,20 +181,15 @@ class GoogleBooksService {
       return books;
     } on TimeoutException {
       throw const GoogleBooksException(
-        'Сервер не ответил вовремя. '
-        'Проверь интернет и повтори поиск.',
+        'Сервер не ответил вовремя. Проверь интернет и повтори поиск.',
       );
     } on http.ClientException {
-      // Не выводим исходное исключение:
-      // оно может содержать URL с ключом.
       throw const GoogleBooksException(
-        'Не удалось подключиться к Google Books. '
-        'Проверь подключение к интернету.',
+        'Не удалось подключиться к Google Books. Проверь подключение к интернету.',
       );
     } on FormatException {
       throw const GoogleBooksException(
-        'Google Books вернул ответ '
-        'в неожиданном формате.',
+        'Google Books вернул ответ в неожиданном формате.',
       );
     }
   }

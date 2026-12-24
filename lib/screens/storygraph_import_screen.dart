@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-
 import '../data/book_database.dart';
 import '../services/storygraph_import_service.dart';
 
@@ -165,9 +164,7 @@ class _StoryGraphImportScreenState extends State<StoryGraphImportScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Не удалось завершить импорт. '
-            'Новые записи этой операции не сохранены. '
-            'Подробности — в консоли разработки.',
+            'Не удалось завершить импорт. Новые записи этой операции не сохранены. Подробности — в консоли разработки.',
           ),
         ),
       );
@@ -260,11 +257,8 @@ class _StoryGraphImportScreenState extends State<StoryGraphImportScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Предпросмотр. До нажатия «Импортировать» '
-                        'библиотека не изменится.\n\n'
-                        'Существующие книги не перезаписываются. '
-                        'Записи с ошибками недоступны для выбора. '
-                        'Похожие названия по умолчанию не выбраны.',
+                        'Предпросмотр. До нажатия «Импортировать» библиотека не изменится.\n\n'
+                        'Существующие книги не перезаписываются. Записи с ошибками недоступны для выбора. Похожие названия по умолчанию не выбраны.',
                       ),
                       const SizedBox(height: 8),
                       Text(

@@ -84,8 +84,7 @@ class StoryGraphImportService {
       text = utf8.decode(bytes);
     } on FormatException {
       throw const FormatException(
-        'Не удалось прочитать файл как UTF-8. '
-        'Выбери исходный CSV, выгруженный из StoryGraph.',
+        'Не удалось прочитать файл как UTF-8. Выбери исходный CSV, выгруженный из StoryGraph.',
       );
     }
 
@@ -110,8 +109,7 @@ class StoryGraphImportService {
       ).convert(text);
     } on FormatException {
       throw const FormatException(
-        'Не удалось разобрать CSV. '
-        'Проверь разделители и парные кавычки.',
+        'Не удалось разобрать CSV. Проверь разделители и парные кавычки.',
       );
     }
 
@@ -142,8 +140,7 @@ class StoryGraphImportService {
 
     if (missing.isNotEmpty) {
       throw FormatException(
-        'Это не поддерживаемый экспорт StoryGraph. '
-        'Не найдены столбцы: ${missing.join(', ')}.',
+        'Это не поддерживаемый экспорт StoryGraph. Не найдены столбцы: ${missing.join(', ')}.',
       );
     }
 
@@ -162,8 +159,7 @@ class StoryGraphImportService {
 
       if (record.length != headers.length) {
         throw FormatException(
-          'Запись №$i содержит неверное количество полей. '
-          'Импорт остановлен, чтобы не перепутать данные.',
+          'Запись №$i содержит неверное количество полей. Импорт остановлен, чтобы не перепутать данные.',
         );
       }
 
@@ -216,21 +212,18 @@ class StoryGraphImportService {
 
         if (parsedDate == null) {
           errors.add(
-            'Не удалось распознать дату завершения: $rawDate. '
-            'Ожидается ГГГГ-ММ-ДД или ГГГГ/ММ/ДД.',
+            'Не удалось распознать дату завершения: $rawDate. Ожидается ГГГГ-ММ-ДД или ГГГГ/ММ/ДД.',
           );
         } else if (status == 'read') {
           finishedAt = parsedDate;
         } else {
           warnings.add(
-            'Дата последнего прочтения не переносится: '
-            'текущий статус книги — не «Прочитано».',
+            'Дата последнего прочтения не переносится: текущий статус книги — не «Прочитано».',
           );
         }
       } else if (status == 'read') {
         warnings.add(
-          'Дата завершения не указана. '
-          'Книга не попадёт в статистику за конкретный год.',
+          'Дата завершения не указана. Книга не попадёт в статистику за конкретный год.',
         );
       }
 

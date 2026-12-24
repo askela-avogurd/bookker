@@ -1,7 +1,5 @@
 import 'dart:convert';
-
 import 'package:csv/csv.dart';
-
 import 'storygraph_import_service.dart';
 
 class BookkerImportService {
@@ -40,8 +38,7 @@ class BookkerImportService {
       text = utf8.decode(bytes);
     } on FormatException {
       throw const FormatException(
-        'Не удалось прочитать CSV как UTF-8. '
-        'Выбери исходный экспорт Bookker.',
+        'Не удалось прочитать CSV как UTF-8. Выбери исходный экспорт Bookker.',
       );
     }
 
@@ -53,9 +50,6 @@ class BookkerImportService {
       throw const FormatException('Выбран пустой файл.');
     }
 
-    // Определяем окончание строки по заголовку.
-    // Сам текст не нормализуем: переносы внутри комментариев
-    // должны сохраниться без изменений.
     final firstBreak = text.indexOf(RegExp(r'[\r\n]'));
 
     final eol = firstBreak < 0
@@ -74,8 +68,7 @@ class BookkerImportService {
       ).convert(text);
     } on FormatException {
       throw const FormatException(
-        'Не удалось разобрать CSV. '
-        'Проверь разделители и парные кавычки.',
+        'Не удалось разобрать CSV. Проверь разделители и парные кавычки.',
       );
     }
 
@@ -95,8 +88,7 @@ class BookkerImportService {
 
     if (missing.isNotEmpty) {
       throw FormatException(
-        'Это не поддерживаемый экспорт Bookker. '
-        'Не найдены столбцы: ${missing.join(', ')}.',
+        'Это не поддерживаемый экспорт Bookker. Не найдены столбцы: ${missing.join(', ')}.',
       );
     }
 
@@ -126,8 +118,7 @@ class BookkerImportService {
       if (raw('bookker_csv_version') != '1' ||
           raw('text_encoding') != 'apostrophe-prefix-v1') {
         throw FormatException(
-          'Запись №$i: неподдерживаемая версия '
-          'CSV Bookker или способ экранирования текста.',
+          'Запись №$i: неподдерживаемая версия CSV Bookker или способ экранирования текста.',
         );
       }
 
@@ -194,16 +185,14 @@ class BookkerImportService {
           errors.add('Некорректная дата завершения: $rawDate.');
         } else if (status != 'read') {
           errors.add(
-            'Дата завершения указана у книги '
-            'без статуса «Прочитано».',
+            'Дата завершения указана у книги без статуса «Прочитано».',
           );
         } else {
           finishedAt = rawDate;
         }
       } else if (status == 'read') {
         warnings.add(
-          'Дата завершения отсутствует. '
-          'Книга не попадёт в статистику за конкретный год.',
+          'Дата завершения отсутствует. Книга не попадёт в статистику за конкретный год.',
         );
       }
 

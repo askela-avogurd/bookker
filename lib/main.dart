@@ -1,19 +1,13 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-
 import 'data/book_database.dart';
 import 'services/google_books_service.dart';
 import 'screens/book_search_screen.dart';
 import 'widgets/book_cover.dart';
-
 import 'package:share_plus/share_plus.dart';
-
 import 'dart:typed_data';
-
 import 'services/library_csv_service.dart';
-
 import 'package:flutter/foundation.dart' show compute;
-
 import 'screens/storygraph_import_screen.dart';
 import 'services/storygraph_import_service.dart';
 import 'services/bookker_import_service.dart';
@@ -66,7 +60,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   bool _importing = false;
   int _tab = 0;
 
-  // Не даём запоздавшему запросу заменить более свежий.
+  // Поздний запрос не должен заменить более свежий.
   int _loadVersion = 0;
 
   @override
@@ -191,14 +185,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
         );
       }
 
-      // Разбор CSV и HTML выполняется вне основного
-      // изолята, чтобы не задерживать интерфейс Android.
+      // Разбор CSV и HTML выполняется вне основного изолята, чтобы не задерживать интерфейс.
       final rows = fromBookker
           ? await compute(BookkerImportService.parse, bytes)
           : await compute(StoryGraphImportService.parse, bytes);
 
-      // Проверяем повторы по всей библиотеке,
-      // независимо от текущего фильтра и поиска.
+      // Проверка повторов по всей библиотеке, независимо от текущего фильтра и поиска.
       final existingBooks = await _db.getBooks();
 
       if (!mounted) return;
@@ -270,8 +262,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     setState(() => _exporting = true);
 
     try {
-      // Всегда выгружаем всю библиотеку из базы:
-      // фильтр статуса и поисковый запрос не учитываем.
+      // Из базы всегда выгружается вся библиотека: фильтр статуса и поисковый запрос не учитываются.
       final books = await _db.getBooks();
 
       if (!mounted) return;
@@ -758,8 +749,7 @@ class _BookEditScreenState extends State<BookEditScreen> {
                 MaterialPageRoute(builder: (_) => BookEditScreen(book: book)),
               );
 
-              // Обновляем отметки после редактирования записи,
-              // даже если пользователь вернулся без сохранения.
+              // Обновление отметки после редактирования записи, даже если пользователь вернулся без сохранения.
               return BookDatabase.instance.getBooks();
             },
           ),

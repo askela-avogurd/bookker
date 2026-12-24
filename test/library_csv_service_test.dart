@@ -5,7 +5,7 @@ import 'package:csv/csv.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 List<List<dynamic>> decodeExport(List<int> bytes) {
-  // Проверяем BOM непосредственно в байтах:
+  // BOM проверяется непосредственно в байтах:
   // EF BB BF — представление BOM в UTF-8.
   expect(bytes.length, greaterThanOrEqualTo(3));
   expect(

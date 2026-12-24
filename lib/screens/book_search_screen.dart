@@ -91,8 +91,7 @@ class _BookSearchScreenState extends State<BookSearchScreen> {
 
       setState(() {
         _error =
-            'Не удалось выполнить поиск. '
-            'Попробуй ещё раз.';
+            'Не удалось выполнить поиск. Попробуй ещё раз.';
       });
     } finally {
       if (mounted) {

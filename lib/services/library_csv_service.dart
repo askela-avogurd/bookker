@@ -1,5 +1,4 @@
 import 'dart:convert';
-
 import 'package:csv/csv.dart';
 
 class LibraryCsvService {
@@ -50,8 +49,7 @@ class LibraryCsvService {
       eol: '\r\n',
     ).convert(rows);
 
-    // BOM помогает некоторым табличным редакторам
-    // правильно распознать кириллицу в UTF-8.
+    // Правильное распознавание кириллицы в UTF-8 с помощью BOM.
     return utf8.encode('\uFEFF$csv\r\n');
   }
 
