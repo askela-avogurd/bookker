@@ -39,6 +39,8 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   final _db = BookDatabase.instance;
+  final _libraryQueryController = TextEditingController();
+  bool _librarySearchOpen = false;
 
   List<Map<String, Object?>> _books = [];
   LibraryStats? _stats;
@@ -56,6 +58,32 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _libraryQueryController.dispose();
+    super.dispose();
+  }
+
+  String _normalizeSearch(String value) {
+    return value.toLowerCase().replaceAll('ё', 'е').trim();
+  }
+
+  List<Map<String, Object?>> get _visibleBooks {
+    final query = _normalizeSearch(_libraryQueryController.text);
+
+    if (query.isEmpty) return _books;
+
+    final words = query.split(RegExp(r'\s+'));
+
+    return _books.where((book) {
+      final text = _normalizeSearch(
+        '${book['title'] ?? ''}\n${book['author'] ?? ''}',
+      );
+
+      return words.every((word) => text.contains(word));
+    }).toList();
   }
 
   Future<void> _load() async {
@@ -101,22 +129,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
-  Future<void> _searchBooks() async {
-    final selected = await Navigator.of(context).push<GoogleBooksBook>(
-      MaterialPageRoute(builder: (_) => const BookSearchScreen()),
-    );
+  void _toggleLibrarySearch() {
+    setState(() {
+      _librarySearchOpen = !_librarySearchOpen;
 
-    if (!mounted || selected == null) return;
-
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => BookEditScreen(initialBook: selected)),
-    );
-
-    if (!mounted) return;
-
-    if (changed == true) {
-      await _load();
-    }
+      if (!_librarySearchOpen) {
+        _libraryQueryController.clear();
+      }
+    });
   }
 
   Future<void> _deleteBook(Map<String, Object?> book) async {
@@ -162,6 +182,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Widget _library() {
+    final visibleBooks = _visibleBooks;
+    final hasQuery = _libraryQueryController.text.trim().isNotEmpty;
+
+    final emptyMessage = hasQuery
+        ? 'Ничего не найдено.\n'
+              'Попробуй другое название или автора'
+              '${_filter == null ? '.' : ' либо выбери другой статус.'}'
+        : _filter != null
+        ? 'Книг с этим статусом пока нет.'
+        : 'Здесь пока нет книг.\n'
+              'Добавь первую книгу кнопкой ниже.';
+
     return Column(
       children: [
         Padding(
@@ -191,22 +223,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ),
         Expanded(
-          child: _books.isEmpty
-              ? const Center(
+          child: visibleBooks.isEmpty
+              ? Center(
                   child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'Здесь пока нет книг.\n'
-                      'Добавь первую книгу кнопкой ниже.',
-                      textAlign: TextAlign.center,
-                    ),
+                    padding: const EdgeInsets.all(24),
+                    child: Text(emptyMessage, textAlign: TextAlign.center),
                   ),
                 )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 100),
-                  itemCount: _books.length,
+                  itemCount: visibleBooks.length,
                   itemBuilder: (context, index) {
-                    final book = _books[index];
+                    final book = visibleBooks[index];
                     final author = book['author'] as String;
                     final rating = book['rating'] as num?;
                     final status = book['status'] as String;
@@ -307,13 +335,42 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_tab == 0 ? 'Моя библиотека' : 'Статистика'),
+        title: _tab == 0 && _librarySearchOpen
+            ? TextField(
+                controller: _libraryQueryController,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: 'Название или автор',
+                  border: InputBorder.none,
+                  suffixIcon: _libraryQueryController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Очистить запрос',
+                          icon: const Icon(Icons.clear),
+                          onPressed: () {
+                            setState(() {
+                              _libraryQueryController.clear();
+                            });
+                          },
+                        ),
+                ),
+                onChanged: (_) {
+                  setState(() {});
+                },
+                onSubmitted: (_) {
+                  FocusScope.of(context).unfocus();
+                },
+              )
+            : Text(_tab == 0 ? 'Моя библиотека' : 'Статистика'),
         actions: [
           if (_tab == 0)
             IconButton(
-              tooltip: 'Найти книгу',
-              onPressed: _loading ? null : _searchBooks,
-              icon: const Icon(Icons.search),
+              tooltip: _librarySearchOpen
+                  ? 'Закрыть поиск'
+                  : 'Поиск в моей библиотеке',
+              onPressed: _toggleLibrarySearch,
+              icon: Icon(_librarySearchOpen ? Icons.close : Icons.search),
             ),
           IconButton(
             tooltip: 'Обновить',
@@ -351,11 +408,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
 }
 
 class BookEditScreen extends StatefulWidget {
-  const BookEditScreen({super.key, this.book, this.initialBook})
-    : assert(book == null || initialBook == null);
+  const BookEditScreen({super.key, this.book});
 
   final Map<String, Object?>? book;
-  final GoogleBooksBook? initialBook;
 
   @override
   State<BookEditScreen> createState() => _BookEditScreenState();
@@ -373,8 +428,10 @@ class _BookEditScreenState extends State<BookEditScreen> {
   DateTime? _finishedAt;
   late final String? _openLibraryKey;
   late final int? _coverId;
-  late final String? _googleBooksId;
-  late final String? _coverUrl;
+  String? _googleBooksId;
+  String? _coverUrl;
+
+  bool _catalogOpening = false;
 
   bool _saving = false;
 
@@ -383,15 +440,10 @@ class _BookEditScreenState extends State<BookEditScreen> {
     super.initState();
 
     final book = widget.book;
-    final initialBook = widget.initialBook;
 
-    _title = TextEditingController(
-      text: book?['title'] as String? ?? initialBook?.title ?? '',
-    );
+    _title = TextEditingController(text: book?['title'] as String? ?? '');
 
-    _author = TextEditingController(
-      text: book?['author'] as String? ?? initialBook?.author ?? '',
-    );
+    _author = TextEditingController(text: book?['author'] as String? ?? '');
 
     _rating = TextEditingController(text: book?['rating']?.toString() ?? '');
 
@@ -400,18 +452,13 @@ class _BookEditScreenState extends State<BookEditScreen> {
     _status = book?['status'] as String? ?? 'want';
 
     final date = book?['finished_at'] as String?;
-
     _finishedAt = date == null ? null : DateTime.tryParse(date);
 
-    // для старых записей
     _openLibraryKey = book?['open_library_key'] as String?;
-
     _coverId = book?['cover_id'] as int?;
 
-    // для новых
-    _googleBooksId = book?['google_books_id'] as String? ?? initialBook?.id;
-
-    _coverUrl = book?['cover_url'] as String? ?? initialBook?.coverUrl;
+    _googleBooksId = book?['google_books_id'] as String?;
+    _coverUrl = book?['cover_url'] as String?;
   }
 
   @override
@@ -421,6 +468,45 @@ class _BookEditScreenState extends State<BookEditScreen> {
     _rating.dispose();
     _comment.dispose();
     super.dispose();
+  }
+
+  Future<void> _searchCatalog() async {
+    if (_saving || _catalogOpening || widget.book != null) {
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+
+    final initialQuery = [
+      _title.text.trim(),
+      _author.text.trim(),
+    ].where((value) => value.isNotEmpty).join(' ');
+
+    setState(() => _catalogOpening = true);
+
+    try {
+      final selected = await Navigator.of(context).push<GoogleBooksBook>(
+        MaterialPageRoute(
+          builder: (_) => BookSearchScreen(initialQuery: initialQuery),
+        ),
+      );
+
+      if (!mounted || selected == null) return;
+
+      setState(() {
+        _title.text = selected.title;
+        _author.text = selected.author;
+        _googleBooksId = selected.id;
+
+        // Присваиваем и null, чтобы при выборе результата
+        // без обложки не оставалась картинка прошлого результата.
+        _coverUrl = selected.coverUrl;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _catalogOpening = false);
+      }
+    }
   }
 
   double? _parseRating(String text) {
@@ -549,6 +635,19 @@ class _BookEditScreenState extends State<BookEditScreen> {
                       return null;
                     },
                   ),
+                  if (widget.book == null) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: _saving || _catalogOpening
+                            ? null
+                            : _searchCatalog,
+                        icon: const Icon(Icons.search),
+                        label: const Text('Найти в каталоге'),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _author,

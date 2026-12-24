@@ -4,14 +4,16 @@ import '../services/google_books_service.dart';
 import '../widgets/book_cover.dart';
 
 class BookSearchScreen extends StatefulWidget {
-  const BookSearchScreen({super.key});
+  const BookSearchScreen({super.key, this.initialQuery = ''});
+
+  final String initialQuery;
 
   @override
   State<BookSearchScreen> createState() => _BookSearchScreenState();
 }
 
 class _BookSearchScreenState extends State<BookSearchScreen> {
-  final _queryController = TextEditingController();
+  late final TextEditingController _queryController;
   final _service = GoogleBooksService();
 
   List<GoogleBooksBook> _books = [];
@@ -19,6 +21,13 @@ class _BookSearchScreenState extends State<BookSearchScreen> {
   bool _loading = false;
   bool _searched = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _queryController = TextEditingController(text: widget.initialQuery);
+  }
 
   @override
   void dispose() {
@@ -162,7 +171,7 @@ class _BookSearchScreenState extends State<BookSearchScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Поиск книг')),
+      appBar: AppBar(title: const Text('Поиск в Google Books')),
       body: SafeArea(
         child: Column(
           children: [
