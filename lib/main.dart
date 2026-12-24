@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart' show compute;
 
 import 'screens/storygraph_import_screen.dart';
 import 'services/storygraph_import_service.dart';
+import 'services/bookker_import_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -153,7 +154,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     });
   }
 
-  Future<void> _importStoryGraph() async {
+  Future<void> _importStoryGraph({bool fromBookker = false}) async {
     if (_loading || _exporting || _importing) return;
 
     FocusScope.of(context).unfocus();
@@ -161,7 +162,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     try {
       final result = await FilePicker.platform.pickFiles(
-        dialogTitle: 'Выбрать CSV StoryGraph',
+        dialogTitle: fromBookker
+            ? 'Выбрать CSV Bookker'
+            : 'Выбрать CSV StoryGraph',
         type: FileType.custom,
         allowedExtensions: ['csv'],
         allowMultiple: false,
@@ -172,7 +175,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
       final file = result.files.single;
 
-      if (file.size > StoryGraphImportService.maxFileBytes) {
+      final maxFileBytes = fromBookker
+          ? BookkerImportService.maxFileBytes
+          : StoryGraphImportService.maxFileBytes;
+
+      if (file.size > maxFileBytes) {
         throw const FormatException(
           'Файл слишком большой. Ограничение импорта — 5 МБ.',
         );
@@ -188,7 +195,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
       // Разбор CSV и HTML выполняется вне основного
       // изолята, чтобы не задерживать интерфейс Android.
-      final rows = await compute(StoryGraphImportService.parse, bytes);
+      final rows = fromBookker
+          ? await compute(BookkerImportService.parse, bytes)
+          : await compute(StoryGraphImportService.parse, bytes);
 
       // Проверяем повторы по всей библиотеке,
       // независимо от текущего фильтра и поиска.
@@ -198,8 +207,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
       final inserted = await Navigator.of(context).push<int>(
         MaterialPageRoute(
-          builder: (_) =>
-              StoryGraphImportScreen(rows: rows, existingBooks: existingBooks),
+          builder: (_) => StoryGraphImportScreen(
+            rows: rows,
+            existingBooks: existingBooks,
+            title: fromBookker ? 'Импорт Bookker' : 'Импорт StoryGraph',
+          ),
         ),
       );
 
@@ -231,7 +243,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Не удалось открыть импорт StoryGraph. Подробности — в консоли разработки.',
+            'Не удалось открыть импорт CSV. Подробности — в консоли разработки.',
           ),
         ),
       );
@@ -583,7 +595,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           if (_tab == 0)
             PopupMenuButton<String>(
               tooltip: _importing
-                  ? 'Импорт StoryGraph…'
+                  ? 'Импорт CSV…'
                   : _exporting
                   ? 'Экспорт CSV…'
                   : 'Действия с библиотекой',
@@ -596,7 +608,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     )
                   : const Icon(Icons.more_vert),
               onSelected: (value) {
-                if (value == 'import_storygraph') {
+                if (value == 'import_bookker') {
+                  _importStoryGraph(fromBookker: true);
+                } else if (value == 'import_storygraph') {
                   _importStoryGraph();
                 } else if (value == 'save_csv') {
                   _exportLibrary(saveToDevice: true);
@@ -605,6 +619,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 }
               },
               itemBuilder: (_) => const [
+                PopupMenuItem<String>(
+                  value: 'import_bookker',
+                  child: Text('Импорт CSV Bookker'),
+                ),
                 PopupMenuItem<String>(
                   value: 'import_storygraph',
                   child: Text('Импорт из StoryGraph'),

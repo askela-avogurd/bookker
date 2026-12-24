@@ -15,6 +15,7 @@ class StoryGraphImportRow {
     required this.finishedAt,
     required this.errors,
     required this.warnings,
+    this.catalogFields = const <String, Object?>{},
   });
 
   // Номер записи, а не физической строки:
@@ -31,6 +32,8 @@ class StoryGraphImportRow {
   final List<String> errors;
   final List<String> warnings;
 
+  final Map<String, Object?> catalogFields;
+
   bool get isValid => errors.isEmpty;
 
   Map<String, Object?> toDatabaseValues() {
@@ -39,6 +42,7 @@ class StoryGraphImportRow {
     }
 
     return {
+      ...catalogFields,
       'title': title,
       'author': author,
       'status': status,

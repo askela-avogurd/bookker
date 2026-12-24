@@ -191,7 +191,7 @@ class BookDatabase {
       final author = (book['author'] as String).trim();
       final status = book['status'] as String;
       final rating = (book['rating'] as num?)?.toDouble();
-      final comment = (book['comment'] as String).trim();
+      final comment = book['comment'] as String;
       final finishedAt = book['finished_at'] as String?;
 
       if (title.isEmpty) {
@@ -224,6 +224,10 @@ class BookDatabase {
         'rating': rating,
         'comment': comment,
         'finished_at': finishedAt,
+        'open_library_key': book['open_library_key'] as String?,
+        'cover_id': book['cover_id'] as int?,
+        'google_books_id': book['google_books_id'] as String?,
+        'cover_url': book['cover_url'] as String?,
       });
     }
 

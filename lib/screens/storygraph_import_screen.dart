@@ -8,10 +8,12 @@ class StoryGraphImportScreen extends StatefulWidget {
     super.key,
     required this.rows,
     required this.existingBooks,
+    this.title = 'Импорт StoryGraph',
   });
 
   final List<StoryGraphImportRow> rows;
   final List<Map<String, Object?>> existingBooks;
+  final String title;
 
   @override
   State<StoryGraphImportScreen> createState() => _StoryGraphImportScreenState();
@@ -74,15 +76,9 @@ class _StoryGraphImportScreenState extends State<StoryGraphImportScreen> {
 
       final notes = <String>[
         ...row.warnings,
-        if (alreadyExists)
-          'Книга с таким названием и автором уже есть '
-              'в библиотеке. Запись пропускается.',
-        if (repeatedInFile)
-          'Такое название и автор уже встречались в CSV. '
-              'Проверь, какую запись нужно выбрать.',
-        if (similarTitle)
-          'Найдено похожее название. Это может быть другое '
-              'издание или сборник. Проверь перед выбором.',
+        if (alreadyExists) 'Книга с таким названием и автором уже есть в библиотеке. Запись пропускается.',
+        if (repeatedInFile) 'Такое название и автор уже встречались в CSV. Проверь, какую запись нужно выбрать.',
+        if (similarTitle) 'Найдено похожее название. Это может быть другое издание или сборник. Проверь перед выбором.',
       ];
 
       _entries.add(
@@ -252,7 +248,7 @@ class _StoryGraphImportScreenState extends State<StoryGraphImportScreen> {
     return PopScope(
       canPop: !_saving,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Импорт StoryGraph')),
+        appBar: AppBar(title: Text(widget.title)),
         body: SafeArea(
           child: AbsorbPointer(
             absorbing: _saving,
